@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 from itertools import product
-
+ 
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -11,120 +11,77 @@ from sklearn.metrics import (
     classification_report,
     confusion_matrix
 )
-
-
+ 
+ 
 # =========================================================
 # 1. LOAD DATA
 # =========================================================
-
+ 
 df = pd.read_csv(
     "data/lebanon_water_stress_ml.csv"
 )
-
+ 
 df["date"] = pd.to_datetime(df["date"])
-
-
+ 
+ 
 # =========================================================
 # 2. SORT DATA
 # =========================================================
-
-# Important before creating time-based features
-
+ 
 df = df.sort_values(
     ["latitude", "longitude", "date"]
 ).reset_index(drop=True)
-
-
+ 
+ 
 # =========================================================
-# 3. CREATE SEASON FEATURES
+# 3. CREATE MONTH / SEASON FEATURES
 # =========================================================
-
+ 
 df["month"] = df["date"].dt.month
-
-# Cyclical representation of month
-df["month_sin"] = np.sin(
-    2 * np.pi * df["month"] / 12
-)
-
-df["month_cos"] = np.cos(
-    2 * np.pi * df["month"] / 12
-)
-
-
+ 
+df["month_sin"] = np.sin(2 * np.pi * df["month"] / 12)
+df["month_cos"] = np.cos(2 * np.pi * df["month"] / 12)
+ 
+ 
 # =========================================================
-# 4. GROUP BY LOCATION
+# 4. CREATE 3-MONTH CLIMATE FEATURES
 # =========================================================
-
-location_groups = df.groupby(
-    ["latitude", "longitude"]
-)
-
-
-# =========================================================
-# 5. CREATE 3-MONTH FEATURES
-# =========================================================
-
-# 3-month precipitation average
+ 
+location_groups = df.groupby(["latitude", "longitude"])
+ 
 df["precipitation_3m_avg"] = (
     location_groups["precipitation"]
-    .rolling(
-        window=3,
-        min_periods=3
-    )
+    .rolling(window=3, min_periods=3)
     .mean()
-    .reset_index(
-        level=[0, 1],
-        drop=True
-    )
+    .reset_index(level=[0, 1], drop=True)
 )
-
-
-# 3-month temperature average
+ 
 df["temperature_3m_avg"] = (
     location_groups["temperature"]
-    .rolling(
-        window=3,
-        min_periods=3
-    )
+    .rolling(window=3, min_periods=3)
     .mean()
-    .reset_index(
-        level=[0, 1],
-        drop=True
-    )
+    .reset_index(level=[0, 1], drop=True)
 )
-
-
-# 3-month soil moisture average
+ 
 df["soil_water_1_3m_avg"] = (
     location_groups["soil_water_1"]
-    .rolling(
-        window=3,
-        min_periods=3
-    )
+    .rolling(window=3, min_periods=3)
     .mean()
-    .reset_index(
-        level=[0, 1],
-        drop=True
-    )
+    .reset_index(level=[0, 1], drop=True)
 )
-
-
+ 
+ 
 # =========================================================
-# 6. CREATE SOIL MOISTURE CHANGE
+# 5. CREATE SOIL-MOISTURE CHANGE
 # =========================================================
-
-# Current soil moisture - previous month's soil moisture
-
-df["soil_water_change"] = (
-    location_groups["soil_water_1"]
-    .diff()
-)
-
-
+ 
+df["soil_water_change"] = location_groups["soil_water_1"].diff()
+ 
+ 
 # =========================================================
-# 7. REMOVE ROWS WITHOUT ENOUGH HISTORY
+# 6. REMOVE ROWS WITHOUT ENOUGH HISTORY
 # =========================================================
-
+ 
 df = df.dropna(
     subset=[
         "precipitation_3m_avg",
@@ -132,527 +89,218 @@ df = df.dropna(
         "soil_water_1_3m_avg",
         "soil_water_change"
     ]
-).copy()
-
-df = df.reset_index(drop=True)
-
-
-print(
-    "Rows after temporal feature engineering:",
-    len(df)
-)
-
-
+).reset_index(drop=True)
+ 
+print("Rows after temporal feature engineering:", len(df))
+ 
+ 
 # =========================================================
-# 8. DEFINE FEATURES X
+# 7. DEFINE FEATURES / TARGET
 # =========================================================
-
+ 
 features = [
-
-    # Location
-    "latitude",
-    "longitude",
-
-    # Current climate
-    "dewpoint",
-    "temperature",
-
-    "soil_water_1",
-    "soil_water_2",
-    "soil_water_3",
-
-    "solar_radiation",
-    "potential_evaporation",
-    "runoff",
-    "evaporation",
-    "precipitation",
-    "wind_speed",
-
-    # Season
-    "month_sin",
-    "month_cos",
-
-    # Recent climate history
-    "precipitation_3m_avg",
-    "temperature_3m_avg",
-    "soil_water_1_3m_avg",
-
-    # Soil moisture trend
+    "latitude", "longitude",
+    "dewpoint", "temperature",
+    "soil_water_1", "soil_water_2", "soil_water_3",
+    "solar_radiation", "potential_evaporation", "runoff",
+    "evaporation", "precipitation", "wind_speed",
+    "month_sin", "month_cos",
+    "precipitation_3m_avg", "temperature_3m_avg", "soil_water_1_3m_avg",
     "soil_water_change"
 ]
-
-
+ 
 X = df[features]
-
 y = df["water_stress"]
-
-
+ 
 print("\nX shape:", X.shape)
 print("y shape:", y.shape)
-
-print("\nNumber of features:", len(features))
-
-
+ 
+ 
 # =========================================================
-# 9. TIME-BASED SPLIT
+# 8. TIME-BASED SPLIT
 # =========================================================
-
-# Training:
-# 2010 - 2022
-
-train_mask = (
-    df["date"] < "2023-01-01"
-)
-
-
-# Validation:
-# 2023 - 2024
-
-val_mask = (
-    (df["date"] >= "2023-01-01")
-    &
-    (df["date"] < "2025-01-01")
-)
-
-
-# Testing:
-# 2025 - 2026
-
-test_mask = (
-    df["date"] >= "2025-01-01"
-)
-
-
-X_train = X[train_mask]
-y_train = y[train_mask]
-
-X_val = X[val_mask]
-y_val = y[val_mask]
-
-X_test = X[test_mask]
-y_test = y[test_mask]
-
-
+ 
+train_mask = df["date"] < "2023-01-01"
+val_mask = (df["date"] >= "2023-01-01") & (df["date"] < "2025-01-01")
+test_mask = df["date"] >= "2025-01-01"          # kept untouched
+ 
+X_train, y_train = X[train_mask], y[train_mask]
+X_val, y_val = X[val_mask], y[val_mask]
+X_test, y_test = X[test_mask], y[test_mask]
+ 
 print("\nTraining:", X_train.shape)
 print("Validation:", X_val.shape)
 print("Testing:", X_test.shape)
-
-
+ 
+ 
 # =========================================================
-# 10. DEFINE HYPERPARAMETERS TO TEST
+# 9. HYPERPARAMETER GRID
 # =========================================================
-
-# We deliberately keep this search reasonably small.
-# We don't want to try thousands of combinations against
-# the same validation set.
-
-max_depth_values = [
-    5,
-    8,
-    10,
-    12,
-    15
-]
-
-min_samples_split_values = [
-    2,
-    10,
-    20,
-    50
-]
-
-min_samples_leaf_values = [
-    1,
-    5,
-    10,
-    20,
-    50
-]
-
-class_weight_values = [
-    None,
-    "balanced"
-]
-
-
+# class_weight="balanced" matters most here: without it the
+# tree learns to just predict "No Stress" most of the time.
+ 
+max_depth_values = [4, 5, 6, 7, 8, 10, 12, 15]
+min_samples_split_values = [2, 10, 20, 50]
+min_samples_leaf_values = [1, 5, 10, 20, 50]
+class_weight_values = [None, "balanced"]
+ 
+# We also tune the DECISION THRESHOLD instead of relying on
+# the default 0.5 cutoff. This is applied on top of every
+# hyperparameter combination below.
+thresholds = np.arange(0.05, 0.96, 0.025)
+ 
+parameter_combinations = list(product(
+    max_depth_values,
+    min_samples_split_values,
+    min_samples_leaf_values,
+    class_weight_values
+))
+ 
+print("\nNumber of parameter combinations:", len(parameter_combinations))
+ 
+ 
 # =========================================================
-# 11. CREATE ALL COMBINATIONS
+# 10. GRID SEARCH (hyperparameters x threshold)
 # =========================================================
-
-parameter_combinations = list(
-    product(
-        max_depth_values,
-        min_samples_split_values,
-        min_samples_leaf_values,
-        class_weight_values
-    )
-)
-
-
-print(
-    "\nNumber of parameter combinations:",
-    len(parameter_combinations)
-)
-
-
-# =========================================================
-# 12. VARIABLES FOR BEST MODEL
-# =========================================================
-
-best_f1 = -1
-
-best_parameters = None
-
-best_model = None
-
+ 
 results = []
-
-
-# =========================================================
-# 13. TEST EACH PARAMETER COMBINATION
-# =========================================================
-
+ 
 print("\nTuning Decision Tree...")
-
-for (
-    max_depth,
-    min_samples_split,
-    min_samples_leaf,
-    class_weight
-) in parameter_combinations:
-
-
-    # Create model
+ 
+for (max_depth, min_samples_split, min_samples_leaf, class_weight) in parameter_combinations:
+ 
     model = DecisionTreeClassifier(
-
         max_depth=max_depth,
-
         min_samples_split=min_samples_split,
-
         min_samples_leaf=min_samples_leaf,
-
         class_weight=class_weight,
-
         random_state=42
     )
-
-
-    # Train
-    model.fit(
-        X_train,
-        y_train
-    )
-
-
-    # Training predictions
-    y_train_pred = model.predict(
-        X_train
-    )
-
-
-    # Validation predictions
-    y_val_pred = model.predict(
-        X_val
-    )
-
-
-    # -----------------------------------------
-    # Calculate metrics
-    # -----------------------------------------
-
-    train_accuracy = accuracy_score(
-        y_train,
-        y_train_pred
-    )
-
-    val_accuracy = accuracy_score(
-        y_val,
-        y_val_pred
-    )
-
-    precision = precision_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-
-    recall = recall_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-
-    f1 = f1_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-
-
-    # Save result
+ 
+    model.fit(X_train, y_train)
+ 
+    val_probability = model.predict_proba(X_val)[:, 1]
+ 
+    best_f1_for_combo = -1
+    best_threshold_for_combo = None
+    best_precision_for_combo = None
+    best_recall_for_combo = None
+ 
+    for threshold in thresholds:
+ 
+        y_pred = (val_probability >= threshold).astype(int)
+ 
+        f1 = f1_score(y_val, y_pred, zero_division=0)
+ 
+        if f1 > best_f1_for_combo:
+            best_f1_for_combo = f1
+            best_threshold_for_combo = threshold
+            best_precision_for_combo = precision_score(y_val, y_pred, zero_division=0)
+            best_recall_for_combo = recall_score(y_val, y_pred, zero_division=0)
+ 
     results.append({
-
-        "max_depth":
-            max_depth,
-
-        "min_samples_split":
-            min_samples_split,
-
-        "min_samples_leaf":
-            min_samples_leaf,
-
-        "class_weight":
-            str(class_weight),
-
-        "train_accuracy":
-            train_accuracy,
-
-        "validation_accuracy":
-            val_accuracy,
-
-        "precision":
-            precision,
-
-        "recall":
-            recall,
-
-        "f1":
-            f1
+        "max_depth": max_depth,
+        "min_samples_split": min_samples_split,
+        "min_samples_leaf": min_samples_leaf,
+        "class_weight": str(class_weight),
+        "best_threshold": best_threshold_for_combo,
+        "val_f1": best_f1_for_combo,
+        "val_precision": best_precision_for_combo,
+        "val_recall": best_recall_for_combo
     })
-
-
-    # -----------------------------------------
-    # Check if this is the best model
-    # -----------------------------------------
-
-    if f1 > best_f1:
-
-        best_f1 = f1
-
-        best_parameters = {
-            "max_depth":
-                max_depth,
-
-            "min_samples_split":
-                min_samples_split,
-
-            "min_samples_leaf":
-                min_samples_leaf,
-
-            "class_weight":
-                class_weight
-        }
-
-        best_model = model
-
-
-# =========================================================
-# 14. CONVERT RESULTS TO DATAFRAME
-# =========================================================
-
-results_df = pd.DataFrame(
-    results
-)
-
-
-# Sort best F1 first
-
-results_df = results_df.sort_values(
-    "f1",
-    ascending=False
+ 
+ 
+results_df = pd.DataFrame(results).sort_values(
+    "val_f1", ascending=False
 ).reset_index(drop=True)
-
-
-# =========================================================
-# 15. SHOW TOP 15 MODELS
-# =========================================================
-
+ 
+results_df.to_csv("decision_tree_tuning_results.csv", index=False)
+ 
 print("\nTOP 15 DECISION TREE CONFIGURATIONS")
 print("=" * 100)
-
-print(
-    results_df.head(15).to_string(
-        index=False
-    )
-)
-
-
+print(results_df.head(15).to_string(index=False))
+ 
+ 
 # =========================================================
-# 16. SHOW BEST PARAMETERS
+# 11. TRAIN FINAL MODEL WITH BEST CONFIGURATION
 # =========================================================
-
-print("\nBEST PARAMETERS")
+ 
+best_row = results_df.iloc[0]
+ 
+best_max_depth = int(best_row["max_depth"])
+best_min_samples_split = int(best_row["min_samples_split"])
+best_min_samples_leaf = int(best_row["min_samples_leaf"])
+best_class_weight = None if best_row["class_weight"] == "None" else best_row["class_weight"]
+best_threshold = best_row["best_threshold"]
+ 
+print("\nBEST CONFIGURATION")
 print("=" * 50)
-
-print(
-    "max_depth:",
-    best_parameters["max_depth"]
+print("max_depth:", best_max_depth)
+print("min_samples_split:", best_min_samples_split)
+print("min_samples_leaf:", best_min_samples_leaf)
+print("class_weight:", best_class_weight)
+print("decision threshold:", best_threshold)
+ 
+final_model = DecisionTreeClassifier(
+    max_depth=best_max_depth,
+    min_samples_split=best_min_samples_split,
+    min_samples_leaf=best_min_samples_leaf,
+    class_weight=best_class_weight,
+    random_state=42
 )
-
-print(
-    "min_samples_split:",
-    best_parameters["min_samples_split"]
-)
-
-print(
-    "min_samples_leaf:",
-    best_parameters["min_samples_leaf"]
-)
-
-print(
-    "class_weight:",
-    best_parameters["class_weight"]
-)
-
-print(
-    "\nBest Water Stress F1:",
-    best_f1
-)
-
-
+ 
+final_model.fit(X_train, y_train)
+ 
+ 
 # =========================================================
-# 17. BEST MODEL PREDICTIONS
+# 12. FINAL VALIDATION PREDICTIONS AT BEST THRESHOLD
 # =========================================================
-
-best_train_pred = best_model.predict(
-    X_train
-)
-
-best_val_pred = best_model.predict(
-    X_val
-)
-
-
-# =========================================================
-# 18. TRAINING AND VALIDATION ACCURACY
-# =========================================================
-
-best_train_accuracy = accuracy_score(
-    y_train,
-    best_train_pred
-)
-
-best_val_accuracy = accuracy_score(
-    y_val,
-    best_val_pred
-)
-
-
-print("\nBest Tree Training Accuracy:")
-print(best_train_accuracy)
-
-print("\nBest Tree Validation Accuracy:")
-print(best_val_accuracy)
-
-
-# =========================================================
-# 19. CLASSIFICATION REPORT
-# =========================================================
-
-print(
-    "\nBest Tree Validation Classification Report:"
-)
-
+ 
+val_probability = final_model.predict_proba(X_val)[:, 1]
+y_val_pred = (val_probability >= best_threshold).astype(int)
+ 
+print("\nTraining Accuracy:")
+print(accuracy_score(y_train, final_model.predict(X_train)))
+ 
+print("\nValidation Accuracy:")
+print(accuracy_score(y_val, y_val_pred))
+ 
+print("\nValidation Classification Report:")
 print(
     classification_report(
-        y_val,
-        best_val_pred,
-        target_names=[
-            "No Stress",
-            "Water Stress"
-        ]
+        y_val, y_val_pred,
+        target_names=["No Stress", "Water Stress"]
     )
 )
-
-
+ 
+print("\nValidation Confusion Matrix:")
+print(confusion_matrix(y_val, y_val_pred))
+ 
+ 
 # =========================================================
-# 20. CONFUSION MATRIX
+# 13. TREE COMPLEXITY
 # =========================================================
-
-print(
-    "\nBest Tree Validation Confusion Matrix:"
-)
-
-print(
-    confusion_matrix(
-        y_val,
-        best_val_pred
-    )
-)
-
-
+ 
+print("\nActual Tree Depth:", final_model.get_depth())
+print("Number of Leaves:", final_model.get_n_leaves())
+ 
+ 
 # =========================================================
-# 21. TREE COMPLEXITY
+# 14. FEATURE IMPORTANCE
 # =========================================================
-
-print("\nActual Tree Depth:")
-print(
-    best_model.get_depth()
-)
-
-print("\nNumber of Leaves:")
-print(
-    best_model.get_n_leaves()
-)
-
-
-# =========================================================
-# 22. FEATURE IMPORTANCE
-# =========================================================
-
+ 
 feature_importance = pd.DataFrame({
-
-    "feature":
-        features,
-
-    "importance":
-        best_model.feature_importances_
-})
-
-
-feature_importance = (
-    feature_importance
-    .sort_values(
-        "importance",
-        ascending=False
-    )
-    .reset_index(drop=True)
-)
-
-
+    "feature": features,
+    "importance": final_model.feature_importances_
+}).sort_values("importance", ascending=False).reset_index(drop=True)
+ 
 print("\nFEATURE IMPORTANCE")
 print("=" * 60)
-
-print(
-    feature_importance.to_string(
-        index=False
-    )
-)
-
-
+print(feature_importance.to_string(index=False))
+ 
+ 
 # =========================================================
-# 23. SAVE TUNING RESULTS
+# IMPORTANT
 # =========================================================
-
-results_df.to_csv(
-    "decision_tree_tuning_results.csv",
-    index=False
-)
-
-print(
-    "\nAll tuning results saved to:"
-)
-
-print(
-    "decision_tree_tuning_results.csv"
-)
-
-
-# =========================================================
-# IMPORTANT:
-# DO NOT USE THE TEST SET YET.
-# =========================================================
-
-print(
-    "\nTest set remains untouched for final model evaluation."
-)
+ 
+print("\nTest set remains untouched.")
