@@ -12,12 +12,16 @@ from sklearn.metrics import (
     confusion_matrix
 )
 
+print("\n*** RUNNING RANDOM FOREST BALANCED EVALUATION ***\n")
+
 
 # =========================================================
 # 1. LOAD DATA
 # =========================================================
 
-df = pd.read_csv("data/lebanon_water_stress_ml.csv")
+df = pd.read_csv(
+    "data/lebanon_water_stress_ml.csv"
+)
 
 df["date"] = pd.to_datetime(df["date"])
 
@@ -37,15 +41,22 @@ df = df.sort_values(
 
 df["month"] = df["date"].dt.month
 
-df["month_sin"] = np.sin(2 * np.pi * df["month"] / 12)
-df["month_cos"] = np.cos(2 * np.pi * df["month"] / 12)
+df["month_sin"] = np.sin(
+    2 * np.pi * df["month"] / 12
+)
+
+df["month_cos"] = np.cos(
+    2 * np.pi * df["month"] / 12
+)
 
 
 # =========================================================
 # 4. CREATE 3-MONTH CLIMATE FEATURES
 # =========================================================
 
-location_groups = df.groupby(["latitude", "longitude"])
+location_groups = df.groupby(
+    ["latitude", "longitude"]
+)
 
 df["precipitation_3m_avg"] = (
     location_groups["precipitation"]
@@ -128,24 +139,11 @@ y = df["water_stress"]
 
 print("\nX shape:", X.shape)
 print("y shape:", y.shape)
-
 print("\nNumber of features:", len(features))
 
 
 # =========================================================
 # 8. TIME-BASED SPLIT
-# =========================================================
-#
-# Train:
-#     everything before 2023
-#
-# Validation:
-#     2023-2024
-#
-# Test:
-#     2025+
-#
-# The test set remains untouched until final evaluation.
 # =========================================================
 
 train_mask = df["date"] < "2023-01-01"
@@ -176,76 +174,43 @@ print("Testing:", X_test.shape)
 # =========================================================
 # 9. RANDOM FOREST HYPERPARAMETERS
 # =========================================================
-#
-# We use a reasonably small search because the previous
-# experiments already showed where the useful region is.
-#
-# We do NOT need another 300-model search.
-# =========================================================
 
 n_estimators = 400
+max_features = "sqrt"
 
-max_depth_values = [6, 8, 10]
-min_samples_leaf_values = [1, 5, 10]
-min_samples_split_values = [2, 10, 20]
+max_depth_values = [
+    6, 8, 10
+]
+
+min_samples_leaf_values = [
+    1, 5, 10
+]
+
+min_samples_split_values = [
+    2, 10, 20
+]
+
 class_weight_values = [
     "balanced",
     "balanced_subsample"
 ]
 
-max_features = "sqrt"
-
-
-# =========================================================
-# 10. THRESHOLDS
-# =========================================================
-#
-# Lower thresholds make the model more willing to predict
-# Water Stress.
-#
-# Because missing Water Stress is considered more dangerous,
-# we search for thresholds that maintain HIGH recall.
-# =========================================================
-
 thresholds = np.arange(
-    0.10,
-    0.61,
+    0.05,
+    0.96,
     0.025
 )
 
 
-# =========================================================
-# 11. MINIMUM ACCEPTABLE WATER-STRESS RECALL
-# =========================================================
-#
-# Our application behaves like an early-warning system.
-#
-# Therefore:
-#
-# False Negative:
-#   actual stress but model says no stress
-#
-# is considered more costly than:
-#
-# False Positive:
-#   no stress but model gives a warning
-#
-# We therefore require at least 85% recall.
-# =========================================================
+parameter_combinations = list(
+    product(
+        max_depth_values,
+        min_samples_leaf_values,
+        min_samples_split_values,
+        class_weight_values
+    )
+)
 
-MIN_RECALL = 0.85
-
-
-# =========================================================
-# 12. CREATE PARAMETER COMBINATIONS
-# =========================================================
-
-parameter_combinations = list(product(
-    max_depth_values,
-    min_samples_leaf_values,
-    min_samples_split_values,
-    class_weight_values
-))
 
 print(
     "\nNumber of Random Forest configurations:",
@@ -254,7 +219,7 @@ print(
 
 
 # =========================================================
-# 13. GRID SEARCH
+# 10. GRID SEARCH
 # =========================================================
 
 results = []
@@ -269,7 +234,6 @@ for i, (
     class_weight
 ) in enumerate(parameter_combinations):
 
-
     model = RandomForestClassifier(
         n_estimators=n_estimators,
         max_depth=max_depth,
@@ -281,18 +245,17 @@ for i, (
         n_jobs=-1
     )
 
-
-    # Train ONLY using training years
-    model.fit(X_train, y_train)
-
-
-    # Get probability of Water Stress
-    val_probability = model.predict_proba(
-        X_val
-    )[:, 1]
+    model.fit(
+        X_train,
+        y_train
+    )
 
 
-    # Try different decision thresholds
+    val_probability = (
+        model.predict_proba(X_val)[:, 1]
+    )
+
+
     for threshold in thresholds:
 
         y_pred = (
@@ -347,99 +310,51 @@ for i, (
 
 
 # =========================================================
-# 14. STORE ALL RESULTS
+# 11. SORT AND SAVE RESULTS
 # =========================================================
 
 results_df = pd.DataFrame(results)
 
+results_df = (
+    results_df
+    .sort_values(
+        ["f1", "recall", "accuracy"],
+        ascending=False
+    )
+    .reset_index(drop=True)
+)
+
+
 results_df.to_csv(
-    "random_forest_tuning_results.csv",
+    "random_forest_full_tuning_results.csv",
     index=False
 )
 
 
-# =========================================================
-# 15. KEEP ONLY HIGH-RECALL MODELS
-# =========================================================
-
-high_recall_results = results_df[
-    results_df["recall"] >= MIN_RECALL
-].copy()
-
-
-print("\n" + "=" * 80)
+print("\n" + "=" * 110)
+print("TOP 20 RANDOM FOREST RESULTS")
+print("=" * 110)
 
 print(
-    f"MODELS WITH WATER STRESS RECALL >= "
-    f"{MIN_RECALL:.0%}"
-)
-
-print("=" * 80)
-
-print(
-    "Number of acceptable model/threshold "
-    "combinations:",
-    len(high_recall_results)
+    results_df
+    .head(20)
+    .to_string(index=False)
 )
 
 
 # =========================================================
-# 16. SELECT BEST HIGH-RECALL MODEL
+# 12. SELECT BEST F1 CONFIGURATION
 # =========================================================
 #
-# Recall is constrained to >= 85%.
+# We select using Water Stress F1 so the comparison with
+# Logistic Regression and Decision Tree is fair.
 #
-# Among those acceptable models, we maximize F1.
-#
-# This means we try to reduce false alarms while still
-# maintaining strong Water Stress detection.
+# Recall remains especially important for this application,
+# but we do not maximize recall at the expense of producing
+# excessive false alarms.
 # =========================================================
 
-if len(high_recall_results) == 0:
-
-    print(
-        "\nNo model achieved the required recall."
-    )
-
-    print(
-        "Selecting the model with the highest "
-        "recall instead."
-    )
-
-    best_row = results_df.sort_values(
-        ["recall", "f1"],
-        ascending=[False, False]
-    ).iloc[0]
-
-else:
-
-    high_recall_results = (
-        high_recall_results
-        .sort_values(
-            ["f1", "accuracy"],
-            ascending=[False, False]
-        )
-        .reset_index(drop=True)
-    )
-
-    print(
-        "\nTOP 15 HIGH-RECALL CONFIGURATIONS"
-    )
-
-    print("=" * 100)
-
-    print(
-        high_recall_results
-        .head(15)
-        .to_string(index=False)
-    )
-
-    best_row = high_recall_results.iloc[0]
-
-
-# =========================================================
-# 17. BEST CONFIGURATION
-# =========================================================
+best_row = results_df.iloc[0]
 
 best_max_depth = int(
     best_row["max_depth"]
@@ -462,48 +377,23 @@ best_threshold = float(
 )
 
 
-print("\nBEST RANDOM FOREST CONFIGURATION")
+print(
+    "\nBEST RANDOM FOREST BASED ON WATER STRESS F1"
+)
 
 print("=" * 60)
 
-print(
-    "n_estimators:",
-    n_estimators
-)
-
-print(
-    "max_depth:",
-    best_max_depth
-)
-
-print(
-    "min_samples_leaf:",
-    best_min_samples_leaf
-)
-
-print(
-    "min_samples_split:",
-    best_min_samples_split
-)
-
-print(
-    "max_features:",
-    max_features
-)
-
-print(
-    "class_weight:",
-    best_class_weight
-)
-
-print(
-    "decision threshold:",
-    best_threshold
-)
+print("n_estimators:", n_estimators)
+print("max_depth:", best_max_depth)
+print("min_samples_leaf:", best_min_samples_leaf)
+print("min_samples_split:", best_min_samples_split)
+print("max_features:", max_features)
+print("class_weight:", best_class_weight)
+print("decision threshold:", best_threshold)
 
 
 # =========================================================
-# 18. TRAIN SELECTED MODEL
+# 13. TRAIN FINAL MODEL
 # =========================================================
 
 final_model = RandomForestClassifier(
@@ -524,7 +414,7 @@ final_model.fit(
 
 
 # =========================================================
-# 19. VALIDATION PREDICTIONS
+# 14. VALIDATION PREDICTIONS
 # =========================================================
 
 val_probability = (
@@ -537,67 +427,57 @@ y_val_pred = (
 
 
 # =========================================================
-# 20. FINAL VALIDATION RESULTS
+# 15. METRICS
 # =========================================================
 
-print("\nTraining Accuracy:")
-
-print(
-    accuracy_score(
-        y_train,
-        final_model.predict(X_train)
-    )
+train_accuracy = accuracy_score(
+    y_train,
+    final_model.predict(X_train)
 )
 
+val_accuracy = accuracy_score(
+    y_val,
+    y_val_pred
+)
+
+stress_precision = precision_score(
+    y_val,
+    y_val_pred,
+    zero_division=0
+)
+
+stress_recall = recall_score(
+    y_val,
+    y_val_pred,
+    zero_division=0
+)
+
+stress_f1 = f1_score(
+    y_val,
+    y_val_pred,
+    zero_division=0
+)
+
+
+print("\nTraining Accuracy:")
+print(train_accuracy)
 
 print("\nValidation Accuracy:")
+print(val_accuracy)
 
-print(
-    accuracy_score(
-        y_val,
-        y_val_pred
-    )
-)
+print("\nWater Stress Precision:")
+print(stress_precision)
 
+print("\nWater Stress Recall:")
+print(stress_recall)
 
-print(
-    "\nWater Stress Precision:"
-)
-
-print(
-    precision_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-)
+print("\nWater Stress F1:")
+print(stress_f1)
 
 
-print(
-    "\nWater Stress Recall:"
-)
-
-print(
-    recall_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-)
-
-
-print(
-    "\nWater Stress F1:"
-)
-
-print(
-    f1_score(
-        y_val,
-        y_val_pred,
-        zero_division=0
-    )
-)
-
+# =========================================================
+# 16. CLASSIFICATION REPORT
+# =========================================================
 
 print(
     "\nValidation Classification Report:"
@@ -615,26 +495,22 @@ print(
 )
 
 
-print(
-    "\nValidation Confusion Matrix:"
-)
+# =========================================================
+# 17. CONFUSION MATRIX
+# =========================================================
 
 cm = confusion_matrix(
     y_val,
     y_val_pred
 )
 
+print("\nValidation Confusion Matrix:")
 print(cm)
-
-
-# =========================================================
-# 21. EXPLAIN CONFUSION MATRIX
-# =========================================================
 
 tn, fp, fn, tp = cm.ravel()
 
-print("\nCONFUSION MATRIX BREAKDOWN")
 
+print("\nCONFUSION MATRIX BREAKDOWN")
 print("=" * 60)
 
 print(
@@ -659,20 +535,25 @@ print(
 
 
 # =========================================================
-# 22. FEATURE IMPORTANCE
+# 18. FEATURE IMPORTANCE
 # =========================================================
 
 feature_importance = pd.DataFrame({
     "feature": features,
     "importance": final_model.feature_importances_
-}).sort_values(
-    "importance",
-    ascending=False
-).reset_index(drop=True)
+})
+
+feature_importance = (
+    feature_importance
+    .sort_values(
+        "importance",
+        ascending=False
+    )
+    .reset_index(drop=True)
+)
 
 
 print("\nFEATURE IMPORTANCE")
-
 print("=" * 60)
 
 print(
@@ -683,17 +564,7 @@ print(
 
 
 # =========================================================
-# 23. SAVE HIGH-RECALL RESULTS
-# =========================================================
-
-high_recall_results.to_csv(
-    "random_forest_high_recall_results.csv",
-    index=False
-)
-
-
-# =========================================================
-# IMPORTANT
+# 19. IMPORTANT
 # =========================================================
 
 print("\n" + "=" * 60)
@@ -703,8 +574,7 @@ print(
 )
 
 print(
-    "Model selection was performed using validation "
-    "data only."
+    "Model selection used validation data only."
 )
 
 print("=" * 60)
