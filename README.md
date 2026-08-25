@@ -26,7 +26,7 @@ Raw climate data is not stored in this repository because of its size.
 
 The final models use 19 features, including the original environmental variables and engineered temporal features.
 
-Examples include:
+These include:
 
 - Latitude and longitude
 - Temperature and dew point
@@ -47,9 +47,9 @@ Examples include:
 
 To better represent prediction on future climate observations, the dataset was split chronologically:
 
-- Training: before 2023
-- Validation: 2023–2024
-- Test: 2025+
+- **Training:** before 2023
+- **Validation:** 2023–2024
+- **Test:** 2025+
 
 The test set remained untouched during model development and model selection.
 
@@ -75,6 +75,8 @@ Because water stress is the minority class, evaluation focused not only on accur
 
 The Decision Tree provided the strongest overall balance and achieved the highest Water Stress F1-score on the validation period.
 
+Although the Random Forest achieved higher recall, it generated substantially more false water-stress alarms. The Decision Tree therefore provided a better balance between detecting water stress and limiting false positives.
+
 ## Final Model
 
 The selected Decision Tree uses:
@@ -87,7 +89,7 @@ The selected Decision Tree uses:
 
 ## Final Test Results
 
-The selected Decision Tree was evaluated once on the untouched 2025+ test set.
+After model selection was completed, the Decision Tree was evaluated once on the untouched 2025+ test set.
 
 | Metric | Result |
 |---|---:|
@@ -96,11 +98,20 @@ The selected Decision Tree was evaluated once on the untouched 2025+ test set.
 | Water Stress Recall | 55.1% |
 | Water Stress F1 | 41.7% |
 
-The decrease in recall between validation and the future test period indicates that temporal generalization remains an important challenge.
+The final test confusion matrix was:
 
-## Most Important Features
+| | Predicted No Stress | Predicted Water Stress |
+|---|---:|---:|
+| Actual No Stress | 645 | 584 |
+| Actual Water Stress | 240 | 295 |
 
-The Decision Tree identified the strongest predictive features as:
+The decrease in recall between the validation and future test periods indicates that temporal generalization remains an important challenge.
+
+No further model or threshold tuning was performed using the test set.
+
+## Feature Importance
+
+The most influential features in the final Decision Tree were:
 
 1. Solar radiation
 2. Precipitation
@@ -108,7 +119,9 @@ The Decision Tree identified the strongest predictive features as:
 4. Soil-moisture change
 5. Seasonal information
 
-Feature importance represents the features used most strongly by the model and should not be interpreted as evidence of causality.
+Solar radiation, precipitation, recent precipitation history, and soil-moisture change accounted for a large portion of the Decision Tree's feature importance.
+
+Feature importance indicates how strongly features contributed to the model's decisions and should not be interpreted as evidence of causality.
 
 ## Limitations
 
@@ -117,19 +130,19 @@ This project is an exploratory machine learning study and is not intended to be 
 Important limitations include:
 
 - The target variable is engineered rather than based on independent ground-truth field measurements.
-- Climate relationships can change over time.
+- Climate relationships may change over time.
 - Spatial and temporal dependencies could be modeled more explicitly.
-- Future work could incorporate established drought or water-stress indicators and additional long-term climate features.
+- The final model showed reduced recall when evaluated on future unseen data.
 
 ## Future Improvements
 
 Possible extensions include:
 
-- Validating the target against established drought/water-stress indicators
-- Adding 6- and 12-month climate trends
+- Validating the target against established drought or water-stress indicators
+- Adding longer-term climate trends such as 6-month and 12-month features
 - Improving spatial feature engineering
 - Investigating temporal distribution shift
-- Evaluating gradient-boosting models
+- Evaluating additional machine learning approaches such as gradient boosting
 - Developing geographic visualizations of predicted water stress
 
 ## How to Run the Project
@@ -142,3 +155,53 @@ Clone the repository and move into the project directory.
 
 ```bash
 pip install -r requirements.txt
+```
+
+### 3. Add the climate data
+
+The raw ERA5 NetCDF climate dataset is not included in the repository.
+
+Place `era5_lebanon.nc` inside the `data/` directory.
+
+The expected data structure is:
+
+```text
+data/
+├── boundaries/
+│   └── LBN_ADM0.geojson
+└── era5_lebanon.nc
+```
+
+The generated CSV datasets are excluded from Git because they can be recreated from the preprocessing pipeline.
+
+### 4. Explore and preprocess the climate data
+
+Run:
+
+```bash
+python explore_data.py
+```
+
+### 5. Create the machine learning dataset and target
+
+Run:
+
+```bash
+python prepare_target.py
+```
+
+This generates the processed machine learning dataset:
+
+```text
+data/lebanon_water_stress_ml.csv
+```
+
+### 6. Train and evaluate the final model
+
+Run:
+
+```bash
+python train_model.py
+```
+
+The training script performs temporal feature engineering, tunes the Decision Tree using the training and validation periods, selects the best configuration based on Water Stress F1-score, and evaluates the selected model on the final 2025+ test period.
