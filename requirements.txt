@@ -1,0 +1,6 @@
+pandas
+numpy
+scikit-learn
+xarray
+netCDF4
+geopandas
