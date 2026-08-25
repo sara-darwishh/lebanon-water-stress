@@ -1,1 +1,6 @@
+# Raw climate data
 data/*.nc
+
+# Generated datasets
+data/lebanon_climate_clean.csv
+data/lebanon_water_stress_ml.csv
