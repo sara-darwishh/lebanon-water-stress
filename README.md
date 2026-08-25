@@ -131,3 +131,14 @@ Possible extensions include:
 - Investigating temporal distribution shift
 - Evaluating gradient-boosting models
 - Developing geographic visualizations of predicted water stress
+
+## How to Run the Project
+
+### 1. Clone the repository
+
+Clone the repository and move into the project directory.
+
+### 2. Install dependencies
+
+```bash
+pip install -r requirements.txt
