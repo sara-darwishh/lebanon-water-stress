@@ -648,3 +648,120 @@ print(
 )
 
 print("=" * 60)
+
+# =========================================================
+# FINAL TEST SET EVALUATION
+# =========================================================
+#
+# The model and threshold have already been selected using
+# training + validation data.
+#
+# The test set is evaluated ONCE to estimate performance on
+# future unseen data.
+#
+# IMPORTANT:
+# We do NOT change the model or threshold based on these
+# results.
+# =========================================================
+
+print("\n")
+print("=" * 70)
+print("FINAL TEST SET EVALUATION — 2025+")
+print("=" * 70)
+
+# Get probability of Water Stress = 1
+test_probability = final_model.predict_proba(X_test)[:, 1]
+
+# Use the SAME threshold selected using validation data
+y_test_pred = (
+    test_probability >= best_threshold
+).astype(int)
+
+
+# ---------------------------------------------------------
+# TEST METRICS
+# ---------------------------------------------------------
+
+test_accuracy = accuracy_score(
+    y_test,
+    y_test_pred
+)
+
+test_precision = precision_score(
+    y_test,
+    y_test_pred,
+    zero_division=0
+)
+
+test_recall = recall_score(
+    y_test,
+    y_test_pred,
+    zero_division=0
+)
+
+test_f1 = f1_score(
+    y_test,
+    y_test_pred,
+    zero_division=0
+)
+
+
+print("\nTest Accuracy:")
+print(test_accuracy)
+
+print("\nWater Stress Test Precision:")
+print(test_precision)
+
+print("\nWater Stress Test Recall:")
+print(test_recall)
+
+print("\nWater Stress Test F1:")
+print(test_f1)
+
+
+# ---------------------------------------------------------
+# CLASSIFICATION REPORT
+# ---------------------------------------------------------
+
+print("\nTest Classification Report:")
+
+print(
+    classification_report(
+        y_test,
+        y_test_pred,
+        target_names=[
+            "No Stress",
+            "Water Stress"
+        ]
+    )
+)
+
+
+# ---------------------------------------------------------
+# CONFUSION MATRIX
+# ---------------------------------------------------------
+
+test_cm = confusion_matrix(
+    y_test,
+    y_test_pred
+)
+
+print("\nTest Confusion Matrix:")
+print(test_cm)
+
+tn, fp, fn, tp = test_cm.ravel()
+
+
+print("\nTEST CONFUSION MATRIX BREAKDOWN")
+print("=" * 60)
+
+print("Correct No Stress predictions:", tn)
+print("False Water Stress alarms:", fp)
+print("MISSED real Water Stress cases:", fn)
+print("Correctly detected Water Stress cases:", tp)
+
+
+print("\n" + "=" * 70)
+print("FINAL MODEL EVALUATION COMPLETE")
+print("No further tuning should be performed using the test set.")
+print("=" * 70)
