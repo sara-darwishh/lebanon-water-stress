@@ -94,15 +94,36 @@ df["target_month"] = df["next_month_date"].dt.month
 #
 # This represents unusually dry conditions
 # for that particular location and season.
+#
+# The threshold is learned from the TRAINING years only
+# (before 2023, the same cut as in train_model.py) and then
+# applied unchanged to every year. Computing it over all
+# years would let validation and test data shape the labels
+# that the model is later graded on.
 
-df["dry_threshold"] = (
-    df.groupby(
+TRAIN_END = "2023-01-01"
+
+historical = df[df["date"] < TRAIN_END]
+
+dry_thresholds = (
+    historical.groupby(
         ["latitude", "longitude", "target_month"]
     )["next_month_soil_water"]
-    .transform(
-        lambda x: x.quantile(0.20)
-    )
+    .quantile(0.20)
+    .rename("dry_threshold")
+    .reset_index()
 )
+
+df = df.merge(
+    dry_thresholds,
+    on=["latitude", "longitude", "target_month"],
+    how="left"
+)
+
+# A location/month never seen in training has no threshold
+missing = df["dry_threshold"].isna().sum()
+print("\nRows without a training-period threshold (dropped):", missing)
+df = df.dropna(subset=["dry_threshold"]).copy()
 
 
 # -----------------------------

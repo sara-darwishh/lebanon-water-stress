@@ -1,4 +1,5 @@
 import os
+import sys
 import pandas as pd
 import numpy as np
 from itertools import product
@@ -13,162 +14,27 @@ from sklearn.metrics import (
     confusion_matrix
 )
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from features import FEATURES, build_dataset
+
 print("\n*** RUNNING DECISION TREE BALANCED EVALUATION ***\n")
 
 
 # =========================================================
-# 1. LOAD DATA
+# 1-8. LOAD DATA, BUILD FEATURES, TIME-BASED SPLIT
 # =========================================================
 
-df = pd.read_csv("data/lebanon_water_stress_ml.csv")
+# Shared with compare_models.py (see features.py), so every
+# model sees exactly the same rows, features and periods.
 
-df["date"] = pd.to_datetime(df["date"])
+data = build_dataset()
 
+df = data["df"]
+features = FEATURES
 
-# =========================================================
-# 2. SORT DATA
-# =========================================================
-
-df = df.sort_values(
-    ["latitude", "longitude", "date"]
-).reset_index(drop=True)
-
-
-# =========================================================
-# 3. CREATE MONTH / SEASON FEATURES
-# =========================================================
-
-df["month"] = df["date"].dt.month
-
-df["month_sin"] = np.sin(
-    2 * np.pi * df["month"] / 12
-)
-
-df["month_cos"] = np.cos(
-    2 * np.pi * df["month"] / 12
-)
-
-
-# =========================================================
-# 4. CREATE 3-MONTH CLIMATE FEATURES
-# =========================================================
-
-location_groups = df.groupby(
-    ["latitude", "longitude"]
-)
-
-df["precipitation_3m_avg"] = (
-    location_groups["precipitation"]
-    .rolling(window=3, min_periods=3)
-    .mean()
-    .reset_index(level=[0, 1], drop=True)
-)
-
-df["temperature_3m_avg"] = (
-    location_groups["temperature"]
-    .rolling(window=3, min_periods=3)
-    .mean()
-    .reset_index(level=[0, 1], drop=True)
-)
-
-df["soil_water_1_3m_avg"] = (
-    location_groups["soil_water_1"]
-    .rolling(window=3, min_periods=3)
-    .mean()
-    .reset_index(level=[0, 1], drop=True)
-)
-
-
-# =========================================================
-# 5. CREATE SOIL-MOISTURE CHANGE
-# =========================================================
-
-df["soil_water_change"] = (
-    location_groups["soil_water_1"].diff()
-)
-
-
-# =========================================================
-# 6. REMOVE ROWS WITHOUT ENOUGH HISTORY
-# =========================================================
-
-df = df.dropna(
-    subset=[
-        "precipitation_3m_avg",
-        "temperature_3m_avg",
-        "soil_water_1_3m_avg",
-        "soil_water_change"
-    ]
-).reset_index(drop=True)
-
-print(
-    "Rows after temporal feature engineering:",
-    len(df)
-)
-
-
-# =========================================================
-# 7. DEFINE FEATURES AND TARGET
-# =========================================================
-
-features = [
-    "latitude",
-    "longitude",
-    "dewpoint",
-    "temperature",
-    "soil_water_1",
-    "soil_water_2",
-    "soil_water_3",
-    "solar_radiation",
-    "potential_evaporation",
-    "runoff",
-    "evaporation",
-    "precipitation",
-    "wind_speed",
-    "month_sin",
-    "month_cos",
-    "precipitation_3m_avg",
-    "temperature_3m_avg",
-    "soil_water_1_3m_avg",
-    "soil_water_change"
-]
-
-X = df[features]
-y = df["water_stress"]
-
-print("\nX shape:", X.shape)
-print("y shape:", y.shape)
-
-print("\nNumber of features:", len(features))
-
-
-# =========================================================
-# 8. TIME-BASED SPLIT
-# =========================================================
-
-train_mask = df["date"] < "2023-01-01"
-
-val_mask = (
-    (df["date"] >= "2023-01-01")
-    & (df["date"] < "2025-01-01")
-)
-
-test_mask = df["date"] >= "2025-01-01"
-
-
-X_train = X[train_mask]
-y_train = y[train_mask]
-
-X_val = X[val_mask]
-y_val = y[val_mask]
-
-X_test = X[test_mask]
-y_test = y[test_mask]
-
-
-print("\nTraining:", X_train.shape)
-print("Validation:", X_val.shape)
-print("Testing:", X_test.shape)
+X_train, y_train = data["X_train"], data["y_train"]
+X_val, y_val = data["X_val"], data["y_val"]
+X_test, y_test = data["X_test"], data["y_test"]
 
 
 # =========================================================
