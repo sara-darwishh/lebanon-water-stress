@@ -46,7 +46,7 @@ Raw climate data is not stored in this repository because of its size.
 There is no ground-truth "water stress" label for Lebanon, so the target is built from the data itself (`src/prepare_target.py`):
 
 1. For every location, each month is paired with the **next calendar month** at the same location. Pairs with a missing month in between are dropped.
-2. For each **location and calendar month**, the **20th percentile** of next-month top-layer soil moisture is computed. This is what counts as unusually dry for that place and season.
+2. For each **location and calendar month**, the **20th percentile** of next-month top-layer soil moisture is computed from the **training years only** (before 2023). This is what counts as unusually dry for that place and season, and it is applied unchanged to the validation and test years, so they never shape their own labels.
 3. `water_stress = 1` when next month's soil moisture is **at or below** that threshold, otherwise `0`.
 
 So the model answers: *given this month's conditions, will next month be unusually dry for this place and time of year?*
@@ -95,6 +95,8 @@ Hyperparameters and classification thresholds were selected using validation dat
 Because water stress is the minority class, evaluation focused not only on accuracy but also on precision, recall, F1-score, and the confusion matrix.
 
 ## Validation Results
+
+Reproduce this table with `python src/compare_models.py`. Every model uses the same features and split, and gets its threshold tuned on validation for the best water-stress F1.
 
 ![Validation comparison of the three models](assets/validation_comparison.png)
 
@@ -229,7 +231,15 @@ This generates the processed machine learning dataset:
 data/lebanon_water_stress_ml.csv
 ```
 
-### 6. Train and evaluate the final model
+### 6. Compare the three models
+
+```bash
+python src/compare_models.py
+```
+
+This trains Logistic Regression, the Decision Tree and a Random Forest on the same data and saves the validation comparison to `results/model_comparison.csv`.
+
+### 7. Train and evaluate the final model
 
 Run:
 
@@ -237,7 +247,7 @@ Run:
 python src/train_model.py
 ```
 
-The training script performs temporal feature engineering, tunes the Decision Tree using the training and validation periods, selects the best configuration based on Water Stress F1-score, and evaluates the selected model on the final 2025+ test period. The full tuning table is saved to `results/decision_tree_full_tuning_results.csv`.
+The training script builds the temporal features (3-month averages are kept only when the three months are consecutive), tunes the Decision Tree using the training and validation periods, selects the best configuration based on Water Stress F1-score, and evaluates the selected model on the final 2025+ test period. The full tuning table is saved to `results/decision_tree_full_tuning_results.csv`.
 
 ## Project Structure
 
@@ -246,8 +256,10 @@ lebanon-water-stress/
 ├── src/
 │   ├── explore_data.py      load ERA5, clip to Lebanon, clean and convert units
 │   ├── prepare_target.py    build the next-month water_stress target
-│   └── train_model.py       features, time-based split, tuning and final test
-├── results/                 Decision Tree tuning tables (CSV)
+│   ├── features.py          shared temporal features and time-based split
+│   ├── compare_models.py    Logistic Regression vs Decision Tree vs Random Forest
+│   └── train_model.py       Decision Tree tuning and the one final test
+├── results/                 tuning tables and model comparison (CSV)
 ├── assets/                  figures used in this README
 ├── data/boundaries/         Lebanon country boundary (GeoJSON)
 └── requirements.txt
