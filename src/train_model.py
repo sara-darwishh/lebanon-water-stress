@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 from itertools import product
@@ -338,8 +339,9 @@ results_df = (
 )
 
 
+os.makedirs("results", exist_ok=True)
 results_df.to_csv(
-    "decision_tree_full_tuning_results.csv",
+    "results/decision_tree_full_tuning_results.csv",
     index=False
 )
 

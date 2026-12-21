@@ -1,6 +1,25 @@
 # Lebanon Water Stress Detection
 
+<p>
+  <img src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/scikit--learn-F7931E?style=flat-square&logo=scikitlearn&logoColor=white" alt="scikit-learn">
+  <img src="https://img.shields.io/badge/pandas-150458?style=flat-square&logo=pandas&logoColor=white" alt="pandas">
+  <img src="https://img.shields.io/badge/xarray-ERA5%20NetCDF-6366f1?style=flat-square" alt="xarray">
+  <img src="https://img.shields.io/badge/GeoPandas-139C5A?style=flat-square" alt="GeoPandas">
+</p>
+
 A machine learning project for detecting water stress across Lebanon using historical climate, soil, and geographic data.
+
+> **In one line:** a Decision Tree trained on climate data up to 2022 flags next-month water stress with **76.4% recall on 2023–2024** and **55.1% recall on unseen 2025+ data**, and the drop is reported honestly as a sign of how hard it is to predict the future.
+
+```mermaid
+flowchart LR
+    A[ERA5 climate data<br/>NetCDF] --> B[explore_data.py<br/>clip to Lebanon,<br/>clean, convert units]
+    B --> C[prepare_target.py<br/>next-month target:<br/>water_stress]
+    C --> D[train_model.py<br/>19 features,<br/>time-based split]
+    D --> E[Tune on 2023–2024<br/>pick best F1]
+    E --> F[Test once<br/>on 2025+]
+```
 
 ## Project Overview
 
@@ -21,6 +40,16 @@ The dataset was prepared by:
 - Creating temporal and seasonal features
 
 Raw climate data is not stored in this repository because of its size.
+
+## How water stress is defined
+
+There is no ground-truth "water stress" label for Lebanon, so the target is built from the data itself (`src/prepare_target.py`):
+
+1. For every location, each month is paired with the **next calendar month** at the same location. Pairs with a missing month in between are dropped.
+2. For each **location and calendar month**, the **20th percentile** of next-month top-layer soil moisture is computed. This is what counts as unusually dry for that place and season.
+3. `water_stress = 1` when next month's soil moisture is **at or below** that threshold, otherwise `0`.
+
+So the model answers: *given this month's conditions, will next month be unusually dry for this place and time of year?*
 
 ## Feature Engineering
 
@@ -67,6 +96,8 @@ Because water stress is the minority class, evaluation focused not only on accur
 
 ## Validation Results
 
+![Validation comparison of the three models](assets/validation_comparison.png)
+
 | Model | Accuracy | Water Stress Precision | Water Stress Recall | Water Stress F1 |
 |---|---:|---:|---:|---:|
 | Logistic Regression | 43.8% | 22.1% | 77.1% | 34.4% |
@@ -99,6 +130,8 @@ After model selection was completed, the Decision Tree was evaluated once on the
 | Water Stress F1 | 41.7% |
 
 The final test confusion matrix was:
+
+<img src="assets/test_confusion_matrix.png" alt="Final test confusion matrix" width="420">
 
 | | Predicted No Stress | Predicted Water Stress |
 |---|---:|---:|
@@ -176,10 +209,10 @@ The generated CSV datasets are excluded from Git because they can be recreated f
 
 ### 4. Explore and preprocess the climate data
 
-Run:
+Run from the project folder:
 
 ```bash
-python explore_data.py
+python src/explore_data.py
 ```
 
 ### 5. Create the machine learning dataset and target
@@ -187,7 +220,7 @@ python explore_data.py
 Run:
 
 ```bash
-python prepare_target.py
+python src/prepare_target.py
 ```
 
 This generates the processed machine learning dataset:
@@ -201,7 +234,30 @@ data/lebanon_water_stress_ml.csv
 Run:
 
 ```bash
-python train_model.py
+python src/train_model.py
 ```
 
-The training script performs temporal feature engineering, tunes the Decision Tree using the training and validation periods, selects the best configuration based on Water Stress F1-score, and evaluates the selected model on the final 2025+ test period.
+The training script performs temporal feature engineering, tunes the Decision Tree using the training and validation periods, selects the best configuration based on Water Stress F1-score, and evaluates the selected model on the final 2025+ test period. The full tuning table is saved to `results/decision_tree_full_tuning_results.csv`.
+
+## Project Structure
+
+```text
+lebanon-water-stress/
+├── src/
+│   ├── explore_data.py      load ERA5, clip to Lebanon, clean and convert units
+│   ├── prepare_target.py    build the next-month water_stress target
+│   └── train_model.py       features, time-based split, tuning and final test
+├── results/                 Decision Tree tuning tables (CSV)
+├── assets/                  figures used in this README
+├── data/boundaries/         Lebanon country boundary (GeoJSON)
+└── requirements.txt
+```
+
+## Data Sources
+
+- **Climate:** ERA5 reanalysis from the [Copernicus Climate Data Store](https://cds.climate.copernicus.eu/), monthly data for the Lebanon area.
+- **Boundary:** Lebanon country outline (ADM0) from [geoBoundaries](https://www.geoboundaries.org/).
+
+---
+
+[Sara Darwish](https://github.com/sara-darwishh) · Computer Engineering, Lebanese American University
